@@ -13,6 +13,7 @@ import { OutlineManager } from '../../core/outline-manager.ts'
 import { resolveVisibleActiveId } from '../../core/outline-tree.ts'
 import type { OutlineNode } from '../../core/types.ts'
 import { buildOutlineItems } from '../outline-source.ts'
+import { clampPanelPosition, panelHeightOf } from '../../core/panel-geometry.ts'
 import { ensureElementInView } from '../../core/scroll-utils.ts'
 import {
   computeActiveItemId, findChatRoot, scrollChatToBottom, scrollChatToTop, scrollToItem,
@@ -140,10 +141,37 @@ export function OutlinePanel(props: OutlinePanelProps) {
     }
   }, [visible, state, sessionId])
 
+  const panelRef = useRef<HTMLDivElement | null>(null)
+
+  // 拖拽/窗口缩放/跨屏恢复共用：把绝对位置收拢进当前视口（panel-geometry 纯函数）。
+  // 面板高度优先取实测值，避免与 panel.module.css 的 height 公式漂移。
+  const clampViewport = useCallback((left: number, top: number): { left: number; top: number } => {
+    const vh = window.innerHeight
+    const panelHeight = panelRef.current?.offsetHeight ?? panelHeightOf(vh)
+    return clampPanelPosition(window.innerWidth, vh, PANEL_WIDTH, panelHeight, left, top)
+  }, [])
+
+  // 窗口缩放（以及面板可见/位置恢复时）重新收拢拖拽位置：缩小窗口后固定面板
+  // 不被推出可视区、位置自适应。默认停靠态（right/top 相对定位）随视口自适应，无需处理。
+  useEffect(() => {
+    if (!visible) return
+    const left = chrome.left
+    const top = chrome.top
+    if (left === null || top === null) return
+    const applyClamp = (): void => {
+      const clamped = clampViewport(left, top)
+      if (clamped.left !== left || clamped.top !== top) {
+        store.set(clamped)
+      }
+    }
+    applyClamp()
+    window.addEventListener('resize', applyClamp)
+    return () => window.removeEventListener('resize', applyClamp)
+  }, [visible, chrome.left, chrome.top, store, clampViewport])
+
   // 标题栏拖拽（4px 移动阈值，clamp 在视口内，拖动后松手才持久化并固定）。
   // 阈值是必须的：pin/关闭按钮也在标题栏里，没有阈值时 pointerup 会把
   // pinned 置 true，随后的 click 再取反，两次写入抵消（点击 pin 无响应）。
-  const panelRef = useRef<HTMLDivElement | null>(null)
   const onDragStart = useCallback((e: React.PointerEvent) => {
     if (e.button !== 0) return
     const panel = panelRef.current
@@ -157,8 +185,9 @@ export function OutlinePanel(props: OutlinePanelProps) {
     const onMove = (ev: PointerEvent): void => {
       if (!moved && Math.abs(ev.clientX - startX) < 4 && Math.abs(ev.clientY - startY) < 4) return
       moved = true
-      panel.style.left = `${Math.max(0, Math.min(window.innerWidth - rect.width, ev.clientX - dx))}px`
-      panel.style.top = `${Math.max(0, Math.min(window.innerHeight - 80, ev.clientY - dy))}px`
+      const pos = clampViewport(ev.clientX - dx, ev.clientY - dy)
+      panel.style.left = `${pos.left}px`
+      panel.style.top = `${pos.top}px`
       panel.style.right = 'auto'
     }
     const onUp = (ev: PointerEvent): void => {
@@ -166,15 +195,11 @@ export function OutlinePanel(props: OutlinePanelProps) {
       window.removeEventListener('pointerup', onUp)
       if (!moved) return
       // 拖拽即视为固定意图：位置持久化的同时把面板钉住
-      store.set({
-        left: Math.max(0, Math.min(window.innerWidth - rect.width, ev.clientX - dx)),
-        top: Math.max(0, Math.min(window.innerHeight - 80, ev.clientY - dy)),
-        pinned: true,
-      })
+      store.set({ ...clampViewport(ev.clientX - dx, ev.clientY - dy), pinned: true })
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
-  }, [store])
+  }, [store, clampViewport])
 
   const onItemClick = (node: OutlineNode): void => {
     const root = findChatRoot()
