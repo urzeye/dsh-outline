@@ -112,4 +112,38 @@ describe('dom-anchor', () => {
     // 工具块里的标题被排除，找不到
     expect(locateItem(root, node({ level: 2, text: '工具里的标题', headingIndex: 5 }))).toBeNull()
   })
+
+  it('locates headings whose markdown text contains inline code', () => {
+    document.body.innerHTML = `
+      <div data-slot="conversation">
+        <div data-chat-flow-kind="user">如何安装？</div>
+        <div data-chat-flow-kind="assistant-step">
+          <h2>使用 <code>npm install</code> 安装</h2>
+        </div>
+      </div>`
+    const root = findChatRoot()
+    if (root === null) throw new Error('chat root not found')
+    // 大纲项 text 来自 markdown 原文（带反引号）
+    const hit = locateItem(root, node({ level: 2, text: '使用 `npm install` 安装', headingIndex: 0 }))
+    expect(hit?.tagName).toBe('H2')
+    expect(hit?.textContent).toBe('使用 npm install 安装')
+    // 解析阶段已清洗后的文本同样能命中
+    const clean = locateItem(root, node({ level: 2, text: '使用 npm install 安装', headingIndex: 0 }))
+    expect(clean?.tagName).toBe('H2')
+  })
+
+  it('locates headings with bold/italic emphasis markers', () => {
+    document.body.innerHTML = `
+      <div data-slot="conversation">
+        <div data-chat-flow-kind="user">q</div>
+        <div data-chat-flow-kind="assistant-step">
+          <h3><strong>加粗</strong> 与 <em>斜体</em></h3>
+        </div>
+      </div>`
+    const root = findChatRoot()
+    if (root === null) throw new Error('chat root not found')
+    const hit = locateItem(root, node({ level: 3, text: '**加粗** 与 *斜体*', headingIndex: 0 }))
+    expect(hit?.tagName).toBe('H3')
+    expect(hit?.textContent).toBe('加粗 与 斜体')
+  })
 })
