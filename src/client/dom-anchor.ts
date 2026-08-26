@@ -8,6 +8,7 @@
  * - 失配（虚拟列表/未渲染分页/计数不一致）时按文本回退查找；
  *   仍找不到返回 null，由 UI 呈现"暂不可定位"，绝不静默错位滚动。
  */
+import { stripMarkdownInline } from '../core/markdown-heading.ts'
 import { findScrollableAncestor, scrollElementInContainer } from '../core/scroll-utils.ts'
 import type { OutlineNode } from '../core/types.ts'
 
@@ -49,8 +50,19 @@ function matchesUser(el: HTMLElement, item: OutlineNode): boolean {
   return compactText(el.textContent ?? '').includes(probe)
 }
 
+/**
+ * 标题文本归一化：去掉行内 Markdown 标注并折叠空白。
+ * 正文标题由 markdown 渲染（textContent 不含 `` ` `` / `**` 等标注），
+ * 大纲项 text 也已在解析时清洗过；此处再对两侧做同一归一化兜底，
+ * 兼容渲染器细节差异（空白、实体等），避免带标注的标题无法被定位。
+ */
+function normalizeHeadingText(value: string): string {
+  return stripMarkdownInline(value).replace(/\s+/g, ' ').trim()
+}
+
 function matchesHeading(el: HTMLElement, item: OutlineNode): boolean {
-  return el.tagName === `H${item.level}` && (el.textContent ?? '').trim() === item.text
+  return el.tagName === `H${item.level}` &&
+    normalizeHeadingText(el.textContent ?? '') === normalizeHeadingText(item.text)
 }
 
 /** 顺序匹配 + 文本校验 + 回退扫描。找不到返回 null。 */
