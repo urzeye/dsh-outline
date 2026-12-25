@@ -1,5 +1,5 @@
 /**
- * 数据源适配层：ConversationSnapshot → 扁平大纲项。
+ * 数据源适配层：ChatSnapshot.legacy → 扁平大纲项。
  * 本文件是 core 之外唯一依赖 DSH 数据契约的映射模块（类型仅 type-only import，
  * 构建期擦除）。
  *
@@ -9,7 +9,7 @@
  * - partial（流式中）的 text block 同样解析，标记 streaming；
  * - 其余节点类型（tool-result/context/turn-error/...）一律排除。
  */
-import type { ConversationSnapshot } from '@deepseek-ai/dsh-client-runtime/client'
+import type { ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { parseMarkdownHeadings } from '../core/markdown-heading.ts'
 import type { OutlineItem } from '../core/types.ts'
 
@@ -33,7 +33,7 @@ function userTextOf(content: readonly TextBlockLike[]): string {
 
 export type SourceItem = Omit<OutlineItem, 'id'>
 
-export function buildOutlineItems(snapshot: ConversationSnapshot): SourceItem[] {
+export function buildOutlineItems(snapshot: ChatSnapshot): SourceItem[] {
   const items: SourceItem[] = []
   let userIndex = 0
   let headingIndex = 0
@@ -49,7 +49,8 @@ export function buildOutlineItems(snapshot: ConversationSnapshot): SourceItem[] 
     }
   }
 
-  for (const node of snapshot.nodes) {
+  const legacy = snapshot.legacy
+  for (const node of legacy.nodes) {
     if (node.kind === 'user' || node.kind === 'steering') {
       const text = userTextOf(node.content as readonly TextBlockLike[])
       if (text === '') continue
@@ -70,8 +71,8 @@ export function buildOutlineItems(snapshot: ConversationSnapshot): SourceItem[] 
   }
 
   // 流式中的 assistant 片段：标题随生成实时出现
-  if (snapshot.partial !== null) {
-    for (const block of snapshot.partial.blocks) {
+  if (legacy.partial !== null) {
+    for (const block of legacy.partial.blocks) {
       if (block.kind === 'text') pushHeadings(block.text, true)
     }
   }

@@ -5,17 +5,21 @@
  * toggle. Value imports stay inside the loader module table (react) — every
  * @deepseek-ai import here is type-only and erased at build.
  */
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import { en, NS, zh } from './locales.ts'
 import { createChromeStore } from './store.ts'
 import { OutlinePanel } from './panel/OutlinePanel.tsx'
 import './anchor.css'
 
 /** Required services: slot registry, session object layer, dictionary registry. */
-export const inject = ['slots', 'sessions', 'locale']
+export const inject = ['slots', 'sessions', 'locale', 'uiConversation']
 
 /**
  * Client plugin body.
@@ -36,6 +40,6 @@ export function apply(ctx: ClientContext): void {
     id: 'outline',
     order: 100,
     locale: NS,
-    inject: () => ({ store, sessions: ctx.sessions }),
+    inject: () => ({ store, sessions: ctx.sessions, uiConversation: ctx.uiConversation }),
   }, OutlinePanel))
 }
