@@ -2,13 +2,14 @@
  * 大纲面板（shell.overlay 条目，root 作用域）。
  *
  * 数据链：useSessions(全局标准套件) 取当前 sessionId → ctx.sessions.binding()
- * 拿 SessionFace → useSyncExternalStore 订阅 ConversationSnapshot →
+ * 拿 SessionBinding → ctx.uiConversation.binding().target('chat') 订阅 ChatSnapshot →
  * buildOutlineItems 扁平化 → OutlineManager（core，持有层级/搜索/收藏状态）。
  * 面板自身只渲染与转发交互，不持有业务状态副本。
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ISessions } from '@deepseek-ai/dsh-client-runtime/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { UiConversation } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { OutlineManager } from '../../core/outline-manager.ts'
 import { resolveVisibleActiveId } from '../../core/outline-tree.ts'
 import type { OutlineNode } from '../../core/types.ts'
@@ -30,6 +31,7 @@ import css from './panel.module.css'
 export interface OutlineInjected {
   store: ChromeStore
   sessions: ISessions
+  uiConversation: UiConversation
 }
 
 export type OutlinePanelProps =
@@ -39,9 +41,17 @@ const PANEL_WIDTH = 320
 const REPO_URL = 'https://github.com/urzeye/dsh-outline'
 
 export function OutlinePanel(props: OutlinePanelProps) {
-  const { store, sessions, useSessions, t } = props
+  const { store, sessions, uiConversation, useSessions, t } = props
   const chrome = useSyncExternalStore(store.subscribe, store.getSnapshot)
-  const sessionId = useSessions((s) => s.current)
+  // DSH 0.3 的 SessionListState 不再有 current 字段；当前主视图是唯一以 mainView
+  // 来源保留的 Session（ui-workspace 的 replaceMain 语义）。列表快照会随 retainedBy
+  // 更新，因此切换会话会触发重渲染。
+  const sessionId = useSessions((s) => {
+    for (const id of s.ids) {
+      if ((s.byId[id]?.retainedBy.mainView ?? 0) > 0) return id
+    }
+    return undefined
+  })
 
   // 悬浮预览：触发条和面板共享 hover 区域，进/出各带短延迟防抖。
   // peek 是纯瞬态 UI 状态，不进 store 不持久化。
@@ -73,20 +83,30 @@ export function OutlinePanel(props: OutlinePanelProps) {
     })
   }, [sessionId])
 
-  // 会话快照订阅（ObservableSnapshot：getSnapshot/subscribe）
+  // DSH 0.3：Conversation 数据从 Session 快照拆到 uiConversation / Chat 视图。
+  // ChatView 持有 conversation facet；当前会话由 useSessions 的 mainView 保留者给出。
   const binding = sessionId === undefined ? undefined : sessions.binding(sessionId)
-  const subscribeSession = useCallback(
-    (fn: () => void) => binding?.session.subscribe(fn) ?? (() => {}),
-    [binding],
+  const chatSource = useMemo(() => {
+    if (binding === undefined) return undefined
+    try {
+      return uiConversation.binding(binding).target('chat')
+    } catch {
+      // binding 在渲染间隙被同 id 的新 generation 替换：下一次 retainInfo/current 更新再绑定。
+      return undefined
+    }
+  }, [binding, uiConversation])
+  const subscribeChat = useCallback(
+    (fn: () => void) => chatSource?.subscribe(fn) ?? (() => {}),
+    [chatSource],
   )
-  const snapshot = useSyncExternalStore(
-    subscribeSession,
-    () => binding?.session.getSnapshot(),
+  const chatSnapshot = useSyncExternalStore(
+    subscribeChat,
+    () => chatSource?.getSnapshot(),
   )
 
   const items = useMemo(
-    () => (snapshot === undefined ? [] : buildOutlineItems(snapshot)),
-    [snapshot],
+    () => (chatSnapshot === undefined ? [] : buildOutlineItems(chatSnapshot)),
+    [chatSnapshot],
   )
 
   useEffect(() => {

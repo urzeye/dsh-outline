@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { ConversationSnapshot } from '@deepseek-ai/dsh-client-runtime/client'
+import type { ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { buildOutlineItems } from '../src/client/outline-source.ts'
 
-/** 最小可用的 ConversationSnapshot 桩：只填 buildOutlineItems 读取的字段。 */
+/** 最小可用的 ChatSnapshot 桩：只填 buildOutlineItems 读取的 legacy 字段。 */
 function snapshotOf(
   nodes: unknown[],
   partial: unknown = null,
-): ConversationSnapshot {
-  return { nodes, partial } as unknown as ConversationSnapshot
+): ChatSnapshot {
+  return { legacy: { nodes, partial } } as unknown as ChatSnapshot
 }
 
 describe('buildOutlineItems', () => {

@@ -60,7 +60,7 @@ export const en = {
 /** Dictionary namespace owned by this plugin. */
 export const NS = 'outline'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The outline panel's copy. */
     outline: OutlineKey
